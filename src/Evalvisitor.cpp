@@ -126,7 +126,7 @@ std::string EvalVisitor::unquote(const std::string &raw) {
       continue;
     }
     ++i;
-    if (i + 1 >= raw.size()) break;  // 转义符恰是倒数第二个字符
+    if (i + 1 >= raw.size()) break;
     switch (raw[i]) {
       case 'n': out += '\n'; break;
       case 't': out += '\t'; break;
@@ -135,7 +135,34 @@ std::string EvalVisitor::unquote(const std::string &raw) {
       case '\\': out += '\\'; break;
       case '\'': out += '\''; break;
       case '"': out += '"'; break;
-      default: out += raw[i]; break;
+      case 'x': {
+        int val = 0, cnt = 0;
+        while (i + 1 < raw.size() - 1 && cnt < 2) {
+          const char c = raw[i + 1];
+          int d;
+          if (c >= '0' && c <= '9') d = c - '0';
+          else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+          else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+          else break;
+          val = val * 16 + d;
+          ++i;
+          ++cnt;
+        }
+        out += static_cast<char>(val);
+        break;
+      }
+      default:
+        if (raw[i] >= '0' && raw[i] <= '7') {
+          int val = raw[i] - '0', cnt = 1;
+          while (cnt < 3 && i + 1 < raw.size() - 1 && raw[i + 1] >= '0' && raw[i + 1] <= '7') {
+            val = val * 8 + (raw[++i] - '0');
+            ++cnt;
+          }
+        out += static_cast<char>(val);
+      } else {
+        out += raw[i];
+      }
+      break;
     }
   }
   return out;
@@ -147,7 +174,6 @@ std::any EvalVisitor::parse_number(const std::string &text) {
 }
 
 std::any EvalVisitor::binary_op(const std::string &op, const std::any &l, const std::any &r) {
-  // 字符串
   if (op == "+" && (is_str(l) || is_str(r))) {
     if (!is_str(l) || !is_str(r)) throw std::runtime_error("unsupported operand type(s) for +");
     return std::any(std::any_cast<const std::string &>(l) + std::any_cast<const std::string &>(r));
@@ -160,7 +186,6 @@ std::any EvalVisitor::binary_op(const std::string &op, const std::any &l, const 
     throw std::runtime_error("unsupported operand type(s) for *");
   }
 
-  // 真除法：永远 float
   if (op == "/") return std::any(to_double(l) / to_double(r));
 
   const bool fp = is_float(l) || is_float(r);
@@ -170,16 +195,16 @@ std::any EvalVisitor::binary_op(const std::string &op, const std::any &l, const 
 
   if (op == "//") {
     if (fp) return std::any(std::floor(to_double(l) / to_double(r)));
-    return std::any(to_int(l) / to_int(r));  // int2048 的 / 已是向下取整
+    return std::any(to_int(l) / to_int(r));
   }
   if (op == "%") {
     if (fp) {
       double a = to_double(l), b = to_double(r);
       double m = std::fmod(a, b);
-      if (m != 0.0 && ((m < 0.0) != (b < 0.0))) m += b;  // 余数符号跟随除数
+      if (m != 0.0 && ((m < 0.0) != (b < 0.0))) m += b;
       return std::any(m);
     }
-    return std::any(to_int(l) % to_int(r));  // int2048 的 % 已跟随除数符号
+    return std::any(to_int(l) % to_int(r));
   }
 
   throw std::runtime_error("unknown operator: " + op);
