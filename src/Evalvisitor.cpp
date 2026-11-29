@@ -118,10 +118,16 @@ std::string EvalVisitor::type_name(const std::any &a) {
 }
 
 std::string EvalVisitor::unquote(const std::string &raw) {
-  if (raw.size() < 2) return raw;
+  size_t lead = 1, trail = 1;
+  if (raw.size() >= 6 && raw.compare(0, 3, "'''") == 0 && raw.compare(raw.size() - 3, 3, "'''") == 0) {
+    lead = trail = 3;
+  } else if (raw.size() >= 6 && raw.compare(0, 3, "\"\"\"") == 0 && raw.compare(raw.size() - 3, 3, "\"\"\"") == 0) {
+    lead = trail = 3;
+  }
+  if (raw.size() < lead + trail) return raw;
   std::string out;
   out.reserve(raw.size());
-  for (size_t i = 1; i + 1 < raw.size(); ++i) {
+  for (size_t i = lead; i + trail < raw.size(); ++i) {
     if (raw[i] != '\\') {
       out += raw[i];
       continue;
@@ -132,7 +138,6 @@ std::string EvalVisitor::unquote(const std::string &raw) {
       case 'n': out += '\n'; break;
       case 't': out += '\t'; break;
       case 'r': out += '\r'; break;
-      case '0': out += '\0'; break;
       case '\\': out += '\\'; break;
       case '\'': out += '\''; break;
       case '"': out += '"'; break;
@@ -159,11 +164,11 @@ std::string EvalVisitor::unquote(const std::string &raw) {
             val = val * 8 + (raw[++i] - '0');
             ++cnt;
           }
-        out += static_cast<char>(val);
-      } else {
-        out += raw[i];
-      }
-      break;
+          out += static_cast<char>(val);
+        } else {
+          out += raw[i];
+        }
+        break;
     }
   }
   return out;
