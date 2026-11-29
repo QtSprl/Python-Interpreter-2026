@@ -1,6 +1,7 @@
 #include "Evalvisitor.h"
 
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 
 // 按语句类型，解析语句，访问对应节点
@@ -214,6 +215,13 @@ std::any EvalVisitor::binary_op(const std::string &op, const std::any &l, const 
   throw std::runtime_error("unknown operator: " + op);
 }
 
+static sjtu::int2048 double_to_int2048(double d) {
+  if (d == 0.0) return sjtu::int2048(0);
+  char buf[512];
+  std::snprintf(buf, sizeof(buf), "%.0f", d);
+  return sjtu::int2048(std::string(buf));
+}
+
 bool EvalVisitor::compare(const std::string &op, const std::any &l, const std::any &r) {
   if (op == "==" || op == "!=") {
     bool eq = false;
@@ -222,8 +230,32 @@ bool EvalVisitor::compare(const std::string &op, const std::any &l, const std::a
     } else if (is_str(l) && is_str(r)) {
       eq = std::any_cast<const std::string &>(l) == std::any_cast<const std::string &>(r);
     } else if (is_num(l) && is_num(r)) {
-      if (is_float(l) || is_float(r)) eq = to_double(l) == to_double(r);
-      else eq = to_int(l) == to_int(r);
+      // if (is_float(l) || is_float(r)) {
+      //   const double d = is_float(l) ? to_double(l) : to_double(r);
+      //   if (d < (1ll << 63) && d > -(1ll << 63)) {
+      //     const sjtu::int2048 i = is_float(l) ? to_int(r) : to_int(l);
+      //     if (d != std::floor(d)) eq = false;
+      //     else eq = (i == sjtu::int2048(std::to_string(static_cast<long long>(d))));
+      //   } else {
+      //     eq = to_double(l) == to_double(r);
+      //   }
+      // }
+      // else {
+      //   eq = to_int(l) == to_int(r);
+      // }
+      if (is_float(l) && is_float(r)) {
+        eq = std::any_cast<double>(l) == std::any_cast<double>(r);
+      } else if (is_float(l) || is_float(r)) {
+        const double d = is_float(l) ? std::any_cast<double>(l) : std::any_cast<double>(r);
+        const sjtu::int2048 i = is_float(l) ? to_int(r) : to_int(l);
+        if (d != std::floor(d)) {
+          eq = false;
+        } else {
+          eq = (i == double_to_int2048(d));
+        }
+      } else {
+        eq = to_int(l) == to_int(r);
+      }
     }
     return op == "==" ? eq : !eq;
   }
@@ -233,9 +265,31 @@ bool EvalVisitor::compare(const std::string &op, const std::any &l, const std::a
     const std::string &x = std::any_cast<const std::string &>(l);
     const std::string &y = std::any_cast<const std::string &>(r);
     c = (x < y) ? -1 : ((x > y) ? 1 : 0);
-  } else if (is_float(l) || is_float(r)) {
+  } else if (is_float(l) && is_float(r)) {
     double x = to_double(l), y = to_double(r);
     c = (x < y) ? -1 : ((x > y) ? 1 : 0);
+  } else if (is_float(l) || is_float(r)) {
+    if (is_float(l)) {
+      double x = to_double(l);
+      if (x != std::floor(x)) {
+        double y = to_double(r);
+        c = (x < y) ? -1 : ((x > y) ? 1 : 0);
+      } else {
+        sjtu::int2048 xi = double_to_int2048(x);
+        sjtu::int2048 yi = to_int(r);
+        c = (xi < yi) ? -1 : ((xi > yi) ? 1 : 0);
+      }
+    } else {
+      double y = to_double(r);
+      if (y != std::floor(y)) {
+        double x = to_double(l);
+        c = (x < y) ? -1 : ((x > y) ? 1 : 0);
+      } else {
+        sjtu::int2048 xi = to_int(l);
+        sjtu::int2048 yi = double_to_int2048(y);
+        c = (xi < yi) ? -1 : ((xi > yi) ? 1 : 0);
+      }
+    }
   } else {
     sjtu::int2048 x = to_int(l), y = to_int(r);
     c = (x < y) ? -1 : ((y < x) ? 1 : 0);
