@@ -419,7 +419,9 @@ std::any EvalVisitor::visitTerm(Python3Parser::TermContext *ctx) {
 std::any EvalVisitor::visitFactor(Python3Parser::FactorContext *ctx) {
   if (auto *a = ctx->atom_expr()) return visit(a);
   std::any v = visit(ctx->factor());
-  return ctx->MINUS() ? negate(v) : v;
+  if (ctx->MINUS()) return negate(v);
+  if (is_bool(v)) return std::any(to_int(v));
+  return v;
 }
 
 std::any EvalVisitor::visitAtom_expr(Python3Parser::Atom_exprContext *ctx) {
