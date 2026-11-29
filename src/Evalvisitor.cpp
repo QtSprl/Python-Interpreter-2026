@@ -201,7 +201,11 @@ std::any EvalVisitor::binary_op(const std::string &op, const std::any &l, const 
     if (fp) {
       double a = to_double(l), b = to_double(r);
       double m = std::fmod(a, b);
-      if (m != 0.0 && ((m < 0.0) != (b < 0.0))) m += b;
+      if (m == 0.0) {
+        m = std::copysign(0.0, b);
+      } else if ((m < 0.0) != (b < 0.0)) {
+        m += b;
+      }
       return std::any(m);
     }
     return std::any(to_int(l) % to_int(r));
