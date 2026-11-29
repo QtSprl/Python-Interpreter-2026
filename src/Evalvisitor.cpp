@@ -117,33 +117,29 @@ std::string EvalVisitor::type_name(const std::any &a) {
   return "function";
 }
 
-std::string EvalVisitor::unquote(const std::string &raw) {
-  size_t lead = 1, trail = 1;
-  if (raw.size() >= 6 && raw.compare(0, 3, "'''") == 0 && raw.compare(raw.size() - 3, 3, "'''") == 0) {
-    lead = trail = 3;
-  } else if (raw.size() >= 6 && raw.compare(0, 3, "\"\"\"") == 0 && raw.compare(raw.size() - 3, 3, "\"\"\"") == 0) {
-    lead = trail = 3;
-  }
-  if (raw.size() < lead + trail) return raw;
+static std::string unescape_range(const std::string &raw, size_t begin, size_t end) {
   std::string out;
-  out.reserve(raw.size());
-  for (size_t i = lead; i + trail < raw.size(); ++i) {
-    if (raw[i] != '\\') {
-      out += raw[i];
-      continue;
-    }
+  if (end > begin) out.reserve(end - begin);
+  size_t i = begin;
+  while (i < end) {
+    if (raw[i] != '\\') { out += raw[i]; ++i; continue; }
     ++i;
-    if (i + 1 >= raw.size()) break;
+    if (i >= end) break;
     switch (raw[i]) {
       case 'n': out += '\n'; break;
       case 't': out += '\t'; break;
       case 'r': out += '\r'; break;
+      case 'a': out += '\a'; break;
+      case 'b': out += '\b'; break;
+      case 'f': out += '\f'; break;
+      case 'v': out += '\v'; break;
+      case '?': out += '?'; break;
       case '\\': out += '\\'; break;
       case '\'': out += '\''; break;
       case '"': out += '"'; break;
       case 'x': {
         int val = 0, cnt = 0;
-        while (i + 1 < raw.size() - 1 && cnt < 2) {
+        while (i + 1 < end && cnt < 2) {
           const char c = raw[i + 1];
           int d;
           if (c >= '0' && c <= '9') d = c - '0';
@@ -160,7 +156,7 @@ std::string EvalVisitor::unquote(const std::string &raw) {
       default:
         if (raw[i] >= '0' && raw[i] <= '7') {
           int val = raw[i] - '0', cnt = 1;
-          while (cnt < 3 && i + 1 < raw.size() - 1 && raw[i + 1] >= '0' && raw[i + 1] <= '7') {
+          while (cnt < 3 && i + 1 < end && raw[i + 1] >= '0' && raw[i + 1] <= '7') {
             val = val * 8 + (raw[++i] - '0');
             ++cnt;
           }
@@ -170,8 +166,20 @@ std::string EvalVisitor::unquote(const std::string &raw) {
         }
         break;
     }
+    ++i;
   }
   return out;
+}
+
+std::string EvalVisitor::unquote(const std::string &raw) {
+  size_t lead = 1, trail = 1;
+  if (raw.size() >= 6 && raw.compare(0, 3, "'''") == 0 && raw.compare(raw.size() - 3, 3, "'''") == 0) {
+    lead = trail = 3;
+  } else if (raw.size() >= 6 && raw.compare(0, 3, "\"\"\"") == 0 && raw.compare(raw.size() - 3, 3, "\"\"\"") == 0) {
+    lead = trail = 3;
+  }
+  if (raw.size() < lead + trail) return raw;
+  return unescape_range(raw, lead, raw.size() - trail);
 }
 
 std::any EvalVisitor::parse_number(const std::string &text) {
@@ -665,15 +673,16 @@ std::any EvalVisitor::visitFormat_string(Python3Parser::Format_stringContext *ct
 
     if (takeLit) {
       const std::string piece = lits[i]->getText();
-      for (size_t k = 0; k < piece.size(); ++k) {
-        if (k + 1 < piece.size() && piece[k] == '{' && piece[k + 1] == '{') {
+      const std::string unescaped = unescape_range(piece, 0, piece.size());
+      for (size_t k = 0; k < unescaped.size(); ++k) {
+        if (k + 1 < unescaped.size() && unescaped[k] == '{' && unescaped[k + 1] == '{') {
           out += '{';
           ++k;
-        } else if (k + 1 < piece.size() && piece[k] == '}' && piece[k + 1] == '}') {
+        } else if (k + 1 < unescaped.size() && unescaped[k] == '}' && unescaped[k + 1] == '}') {
           out += '}';
           ++k;
         } else {
-          out += piece[k];
+          out += unescaped[k];
         }
       }
       ++i;
